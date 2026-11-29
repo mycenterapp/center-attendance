@@ -113,8 +113,15 @@
         </div>
 
         <!-- شريط التنقل السفلي -->
-        <nav class="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 shadow-lg z-50 mt-8">
+        <nav id="bottomNav" class="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 shadow-lg z-50 transition-transform duration-300">
             <div class="max-w-md mx-auto flex justify-around">
+                <!-- زرار إخفاء/إظهار الشريط (ثابت في مكانه) -->
+<button onclick="toggleNav()" id="toggleNavBtn" class="fixed bottom-[80px] left-4 bg-gray-800 text-white p-2 rounded-full shadow-lg z-50 transition-all duration-300">
+    <svg id="toggleIcon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <!-- سهم لتحت (عشان يخفي) -->
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+    </svg>
+</button>
                 <a href="index.html" class="flex flex-col items-center py-3 text-gray-500 hover:text-blue-600">
                     <svg class="w-6 h-6 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
                     <span class="text-xs">الرئيسية</span>
@@ -122,5 +129,22 @@
             </div>
         </nav>
     </div>
+    
+    <script>
+                function toggleNav() {
+            const nav = document.getElementById('bottomNav');
+            const icon = document.getElementById('toggleIcon');
+
+            if (nav.style.transform === 'translateY(100%)') {
+                // إظهار الشريط
+                nav.style.transform = 'translateY(0)';
+                icon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>'; // سهم لتحت
+            } else {
+                // إخفاء الشريط
+                nav.style.transform = 'translateY(100%)';
+                icon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7"></path>'; // سهم لفوق
+            }
+        }
+    </script>
 </body>
 </html>
