@@ -214,9 +214,9 @@
                 let actionBtn = '';
 
                 if (s.todayStatus === 'present') {
-                    statusBadge = `<span class="bg-green-100 text-green-700 px-2 py-1 rounded font-bold">حاضر ✅</span>`;
+                    statusBadge = `<span class="bg-green-90 text-green-700 px-2 py-1 rounded font-bold">حاضر ✅</span>`;
                 } else if (s.todayStatus === 'absent') {
-                    statusBadge = `<span class="bg-red-100 text-red-700 px-2 py-1 rounded font-bold">غايب ❌</span>`;
+                    statusBadge = `<span class="bg-red-90 text-red-700 px-2 py-1 rounded font-bold">غايب ❌</span>`;
                 } else {
                     statusBadge = `<span class="bg-gray-80 text-gray-600 px-2 py-1 rounded font-bold">لم يسجل</span>`;
                     actionBtn = `<button onclick="markAbsent(${s.id})" class="bg-red-50 text-red-600 px-3 py-1.5 rounded-lg text-xs font-bold mb-1 w-full hover:bg-red-100 transition-colors">تسجيل غياب</button>`;
