@@ -118,7 +118,7 @@
             const examId = document.getElementById('examFilter').value;
             
             // 1. جلب النتائج
-            let query = supabaseClient.from('exam_results').select(`score, students ( name, parent_phone ), exams ( title, max_score, id )`).order('id', { ascending: false });
+            let query = supabaseClient.from('exam_results').select(`score, students ( id, name, parent_phone ), exams ( title, max_score )`).order('id', { ascending: false });
             if (examId) query = query.eq('exam_id', examId);
 
             const { data: results } = await query;
@@ -193,7 +193,7 @@
                     </a>` : `<span class="text-xs text-gray-400">لا يوجد رقم</span>`;
 
                 return `<tr class="border-b hover:bg-gray-50">
-                    <td class="px-4 py-4 font-bold text-gray-800">${r.students?.name || 'محذوف'}</td>
+                    <td class="px-4 py-4 font-bold text-blue-600 hover:underline cursor-pointer" onclick="window.location.href='student-report.html?id=${r.students?.id}'">${r.students?.name || 'محذوف'}</td>
                     <td class="px-4 py-4 text-gray-500">${r.exams?.title || 'محذوف'}</td>
                     <td class="px-4 py-4"><span class="${col} px-2 py-1 rounded font-bold text-sm">${r.score} / ${r.exams?.max_score}</span></td>
                     <td class="px-4 py-4 text-center">${waBtn}</td>
