@@ -2,22 +2,22 @@
   "name": "My Center",
   "short_name": "My Center",
   "description": "نظام إدارة حضور وغياب ودرجات الطلاب",
-  "start_url": "./login.html",
+  "start_url": "./index.html",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "background_color": "#f3f4f6",
   "theme_color": "#2563eb",
   "lang": "ar",
   "dir": "rtl",
   "icons": [
     {
-      "src": "my_center_logo_512px",
+      "src": "my_center_logo_192px",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "my_center_logo_192px",
+      "src": "my_center_logo_512px",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
