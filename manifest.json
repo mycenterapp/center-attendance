@@ -2,7 +2,7 @@
   "name": "My Center",
   "short_name": "My Center",
   "description": "نظام إدارة حضور وغياب ودرجات الطلاب",
-  "start_url": "./index.html",
+  "start_url": "./login.html",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#f3f4f6",
