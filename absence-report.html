@@ -13,7 +13,7 @@
     </style>
 </head>
 <body class="min-h-screen p-4">
-    <div class="max-w-4xl mx-auto mt-4">
+    <div class="max-w-5xl mx-auto mt-4">
         
         <!-- العنوان -->
         <div class="bg-white p-4 rounded-2xl shadow-sm mb-6 flex flex-col md:flex-row justify-between items-center gap-4">
@@ -25,8 +25,23 @@
             <!-- قائمة المجموعات -->
             <select id="groupFilter" class="bg-gray-50 border border-gray-200 rounded-xl p-2 text-sm font-bold w-full md:w-auto" onchange="renderTable(currentFilter)">
                 <option value="all">كل المجموعات</option>
-                <!-- المجموعات هتتحمل هنا -->
             </select>
+        </div>
+
+        <!-- كروت الإحصائيات (جديدة) -->
+        <div class="grid grid-cols-3 gap-3 mb-4">
+            <div class="bg-white rounded-2xl p-4 shadow-sm text-center border-b-4 border-blue-500">
+                <p class="text-gray-500 text-xs font-bold mb-1">إجمالي الطلاب</p>
+                <p id="totalStudentsCount" class="text-2xl font-extrabold text-gray-800">0</p>
+            </div>
+            <div class="bg-white rounded-2xl p-4 shadow-sm text-center border-b-4 border-green-500">
+                <p class="text-gray-500 text-xs font-bold mb-1">الحاضرين اليوم</p>
+                <p id="presentStudentsCount" class="text-2xl font-extrabold text-green-600">0</p>
+            </div>
+            <div class="bg-white rounded-2xl p-4 shadow-sm text-center border-b-4 border-red-500">
+                <p class="text-gray-500 text-xs font-bold mb-1">الغائبين اليوم</p>
+                <p id="absentStudentsCount" class="text-2xl font-extrabold text-red-600">0</p>
+            </div>
         </div>
 
         <!-- أزرار الفلترة -->
@@ -106,7 +121,6 @@
             loadAbsenceReport();
         });
 
-        // تحميل المجموعات في القائمة المنسدلة
         async function loadGroups() {
             const { data: groups } = await supabaseClient.from('groups').select('id, name').order('name');
             const select = document.getElementById('groupFilter');
@@ -155,25 +169,41 @@
             const searchText = document.getElementById('searchInput').value.toLowerCase();
             const selectedGroup = document.getElementById('groupFilter').value;
             
+            // 1. فلترة البيانات (عشان الجدول)
             let filteredData = allStudentsData;
 
-            // فلترة بالمجموعة
             if (selectedGroup !== 'all') {
                 filteredData = filteredData.filter(s => s.group_id == selectedGroup);
             }
 
-            // فلترة بالبحث
             if (searchText) {
                 filteredData = filteredData.filter(s => s.name.toLowerCase().includes(searchText));
             }
 
-            // فلترة بالحالة (حاضر / غايب)
             if (filter === 'present') {
                 filteredData = filteredData.filter(s => s.todayStatus === 'present');
             } else if (filter === 'absent') {
                 filteredData = filteredData.filter(s => s.todayStatus === 'absent' || s.todayStatus === 'not_logged');
             }
 
+            // 2. حساب الإحصائيات (بناءً على المجموعة والبحث، من غير ما نأثر على زرار الفلترة)
+            let statsData = allStudentsData;
+            if (selectedGroup !== 'all') {
+                statsData = statsData.filter(s => s.group_id == selectedGroup);
+            }
+            if (searchText) {
+                statsData = statsData.filter(s => s.name.toLowerCase().includes(searchText));
+            }
+
+            const total = statsData.length;
+            const present = statsData.filter(s => s.todayStatus === 'present').length;
+            const absent = statsData.filter(s => s.todayStatus === 'absent' || s.todayStatus === 'not_logged').length;
+
+            document.getElementById('totalStudentsCount').innerText = total;
+            document.getElementById('presentStudentsCount').innerText = present;
+            document.getElementById('absentStudentsCount').innerText = absent;
+
+            // 3. رسم الجدول
             if (filteredData.length === 0) {
                 tbody.innerHTML = `<tr><td colspan="5" class="text-center py-6 text-gray-500">لا يوجد طلاب مطابقين لهذا الفلتر</td></tr>`;
                 return;
@@ -186,9 +216,9 @@
                 if (s.todayStatus === 'present') {
                     statusBadge = `<span class="bg-green-100 text-green-700 px-2 py-1 rounded font-bold">حاضر ✅</span>`;
                 } else if (s.todayStatus === 'absent') {
-                    statusBadge = `<span class="bg-red-90 text-red-700 px-2 py-1 rounded font-bold">غايب ❌</span>`;
+                    statusBadge = `<span class="bg-red-100 text-red-700 px-2 py-1 rounded font-bold">غايب ❌</span>`;
                 } else {
-                    statusBadge = `<span class="bg-gray-90 text-gray-600 px-2 py-1 rounded font-bold">لم يسجل</span>`;
+                    statusBadge = `<span class="bg-gray-100 text-gray-600 px-2 py-1 rounded font-bold">لم يسجل</span>`;
                     actionBtn = `<button onclick="markAbsent(${s.id})" class="bg-red-50 text-red-600 px-3 py-1.5 rounded-lg text-xs font-bold mb-1 w-full hover:bg-red-100 transition-colors">تسجيل غياب</button>`;
                 }
 
@@ -206,7 +236,7 @@
                 return `<tr class="border-b hover:bg-gray-50">
                     <td class="px-4 py-4 font-bold text-blue-600 hover:underline cursor-pointer" onclick="window.location.href='student-report.html?id=${s.id}'">${s.name}</td>
                     <td class="px-4 py-4 text-gray-500">${s.groupName}</td>
-                    <td class="px-4 py-4"><span class="bg-red-40 text-red-700 px-2 py-1 rounded font-bold">${s.absentDays} يوم غياب</span></td>
+                    <td class="px-4 py-4"><span class="bg-red-50 text-red-700 px-2 py-1 rounded font-bold">${s.absentDays} يوم غياب</span></td>
                     <td class="px-4 py-4">${statusBadge}</td>
                     <td class="px-4 py-4 text-center">
                         ${actionBtn}
