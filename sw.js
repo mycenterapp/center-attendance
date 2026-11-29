@@ -1,16 +1,8 @@
-const CACHE_NAME = 'center-attendance-v1';
+const CACHE_NAME = 'center-attendance-v2';
 const ASSETS = [
   './',
   './login.html',
-  './register.html',
   './index.html',
-  './scan.html',
-  './groups.html',
-  './all-students.html',
-  './fees.html',
-  './exams.html',
-  './absence-report.html',
-  './qr-list.html',
   './manifest.json',
   'https://cdn.tailwindcss.com',
   'https://unpkg.com/@supabase/supabase-js@2',
