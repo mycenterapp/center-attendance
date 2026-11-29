@@ -11,13 +11,13 @@
   "dir": "rtl",
   "icons": [
     {
-      "src": "my_center_logo_192px",
+      "src": "my_center_logo_192px.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "my_center_logo_512px",
+      "src": "my_center_logo_512px.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
