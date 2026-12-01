@@ -7,7 +7,10 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-    <style> body { font-family: 'Cairo', sans-serif; background-color: #f3f4f6; padding-bottom: 85px; } </style>
+    <style> 
+        body { font-family: 'Cairo', sans-serif; background-color: #f3f4f6; padding-bottom: 85px; } 
+        .filter-btn.active { background-color: #2563eb; color: white; border-color: #2563eb; }
+    </style>
 </head>
 <body class="min-h-screen p-4">
     <div class="max-w-5xl mx-auto mt-4">
@@ -27,14 +30,20 @@
             </div>
         </div>
 
-        <!-- كروت الإحصائيات (جديدة) -->
+        <!-- أزرار الفلترة -->
+        <div class="flex gap-2 mb-4 bg-white p-2 rounded-2xl shadow-sm overflow-x-auto no-print">
+            <button onclick="filterView('all', this)" class="filter-btn active flex-1 py-2 px-4 rounded-xl border border-transparent font-bold whitespace-nowrap transition-all">عرض الكل</button>
+            <button onclick="filterView('not_examined', this)" class="filter-btn flex-1 py-2 px-4 rounded-xl border border-transparent font-bold whitespace-nowrap transition-all hover:bg-gray-100 text-red-600">الطلاب المتغيبين</button>
+        </div>
+
+        <!-- كروت الإحصائيات -->
         <div class="grid grid-cols-3 gap-3 mb-4">
             <div class="bg-white rounded-2xl p-4 shadow-sm text-center border-b-4 border-blue-500">
                 <p class="text-gray-500 text-xs font-bold mb-1">إجمالي الطلاب (المستهدفين)</p>
                 <p id="totalStudentsCount" class="text-2xl font-extrabold text-gray-800">0</p>
             </div>
             <div class="bg-white rounded-2xl p-4 shadow-sm text-center border-b-4 border-green-500">
-                <p class="text-gray-500 text-xs font-bold mb-1">امتحن</p>
+                <p class="text-gray-500 text-xs font-bold mb-1">امتحن  </p>
                 <p id="examinedCount" class="text-2xl font-extrabold text-green-600">0</p>
             </div>
             <div class="bg-white rounded-2xl p-4 shadow-sm text-center border-b-4 border-red-500">
@@ -92,6 +101,9 @@
         const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
         let allResultsData = [];
+        let notExaminedData = [];
+        let currentView = 'all';
+        let currentExamId = '';
 
         supabaseClient.auth.getSession().then(async ({ data: { session } }) => {
             if (!session) return window.location.href = 'login.html';
@@ -113,102 +125,136 @@
         }
 
         async function loadResults() {
-            document.getElementById('studentSearch').value = ''; // تصفير البحث عند تغيير الفلتر
+            document.getElementById('studentSearch').value = ''; 
+            currentExamId = document.getElementById('examFilter').value;
             
-            const examId = document.getElementById('examFilter').value;
-            
-            // 1. جلب النتائج
             let query = supabaseClient.from('exam_results').select(`score, students ( id, name, parent_phone ), exams ( title, max_score )`).order('id', { ascending: false });
-            if (examId) query = query.eq('exam_id', examId);
+            if (currentExamId) query = query.eq('exam_id', currentExamId);
 
             const { data: results } = await query;
             allResultsData = results || [];
 
-            // 2. حساب الإحصائيات
-            await calculateStats(examId);
-
-            // 3. عرض الجدول
-            renderResultsTable(allResultsData);
+            await calculateStatsAndNotExamined(currentExamId);
+            renderTable();
         }
 
-        async function calculateStats(examId) {
+        async function calculateStatsAndNotExamined(examId) {
+            notExaminedData = [];
             let totalStudents = 0;
-            let examinedStudents = 0;
 
             if (examId) {
-                // لو مختار امتحان معين، نجيب المجموعات المرتبطة بيه
+                // 1. جلب المجموعات المرتبطة بالامتحان
                 const { data: examGroups } = await supabaseClient.from('exam_groups').select('group_id').eq('exam_id', examId);
                 const groupIds = examGroups?.map(eg => eg.group_id) || [];
 
                 if (groupIds.length > 0) {
-                    const { count: total } = await supabaseClient.from('students').select('*', { count: 'exact', head: true }).in('group_id', groupIds);
-                    totalStudents = total || 0;
+                    // 2. جلب كل الطلاب في المجموعات دي
+                    const { data: allStudents } = await supabaseClient.from('students')
+                        .select('id, name, parent_phone')
+                        .in('group_id', groupIds);
+                    
+                    totalStudents = allStudents?.length || 0;
+
+                    // 3. معرفة مين امتحن
+                    const examinedStudentIds = allResultsData.map(r => r.students?.id);
+
+                    // 4. الطلاب اللي مامتحنوش
+                    notExaminedData = allStudents?.filter(s => !examinedStudentIds.includes(s.id)).map(s => ({
+                        student: s,
+                        exam: allResultsData.length > 0 ? allResultsData[0].exams : null // عشان نعرض اسم الامتحان في الجدول
+                    })) || [];
                 }
-
-                // عدد اللي امتحنوا
-                const { count: examined } = await supabaseClient.from('exam_results').select('*', { count: 'exact', head: true }).eq('exam_id', examId);
-                examinedStudents = examined || 0;
-
             } else {
-                // لو "كل الامتحانات"، إجمالي الطلاب في السيستم
+                // لو "كل الامتحانات" مختارة
                 const { count: total } = await supabaseClient.from('students').select('*', { count: 'exact', head: true });
                 totalStudents = total || 0;
-                
-                // عدد النتائج كلها (ممكن يكون فيه طالب ليه أكتر من نتيجة في امتحانات مختلفة)
-                examinedStudents = allResultsData.length;
             }
 
-            const notExamined = Math.max(0, totalStudents - examinedStudents);
+            const examinedCount = allResultsData.length;
+            const notExaminedCount = notExaminedData.length;
 
             document.getElementById('totalStudentsCount').innerText = totalStudents;
-            document.getElementById('examinedCount').innerText = examinedStudents;
-            document.getElementById('notExaminedCount').innerText = notExamined;
+            document.getElementById('examinedCount').innerText = examinedCount;
+            document.getElementById('notExaminedCount').innerText = notExaminedCount;
         }
 
-        function renderResultsTable(results) {
+        function renderTable() {
             const tbody = document.getElementById('resultsList');
+            const searchText = document.getElementById('studentSearch').value.toLowerCase();
 
-            if (!results || results.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="4" class="text-center py-6 text-gray-500">لا توجد نتائج</td></tr>`;
-                return;
+            if (currentView === 'all') {
+                let displayData = allResultsData;
+                if (searchText) {
+                    displayData = displayData.filter(r => (r.students?.name || '').toLowerCase().includes(searchText));
+                }
+
+                if (displayData.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="4" class="text-center py-6 text-gray-500">لا توجد نتائج</td></tr>`;
+                    return;
+                }
+
+                tbody.innerHTML = displayData.map(r => {
+                    const pct = (r.score / r.exams.max_score) * 100;
+                    const col = pct >= 50 ? 'text-green-600 bg-green-50' : 'text-red-600 bg-red-45';
+                    const phone = r.students?.parent_phone?.replace(/\D/g, '') || '';
+                    
+                    const waText = encodeURIComponent(
+                        `عزيزي ولي الأمر،\n` +
+                        `نود إعلامكم بنتيجة الطالب: ${r.students?.name}\n` +
+                        `في امتحان: ${r.exams?.title}\n` +
+                        `الدرجة: ${r.score} من ${r.exams?.max_score}.\n` +
+                        `شاكرين تعاونكم.`
+                    );
+                    
+                    const waBtn = phone ? `
+                        <a href="https://wa.me/${phone}?text=${waText}" target="_blank" class="bg-[#25D366] text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 hover:bg-[#1ebe57] transition-colors mx-auto w-fit">
+                            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.885-9.885 9.885m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L0 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+                            واتساب
+                        </a>` : `<span class="text-xs text-gray-400">لا يوجد رقم</span>`;
+
+                    return `<tr class="border-b hover:bg-gray-50">
+                        <td class="px-4 py-4 font-bold text-blue-600 hover:underline cursor-pointer" onclick="window.location.href='student-report.html?id=${r.students?.id}'">${r.students?.name || 'محذوف'}</td>
+                        <td class="px-4 py-4 text-gray-500">${r.exams?.title || 'محذوف'}</td>
+                        <td class="px-4 py-4"><span class="${col} px-2 py-1 rounded font-bold text-sm">${r.score} / ${r.exams?.max_score}</span></td>
+                        <td class="px-4 py-4 text-center">${waBtn}</td>
+                    </tr>`;
+                }).join('');
+            } else if (currentView === 'not_examined') {
+                let displayData = notExaminedData;
+                if (searchText) {
+                    displayData = displayData.filter(item => (item.student.name || '').toLowerCase().includes(searchText));
+                }
+
+                if (displayData.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="4" class="text-center py-6 text-gray-500">كل الطلاب امتحنوا، أو لا توجد بيانات</td></tr>`;
+                    return;
+                }
+
+                tbody.innerHTML = displayData.map(item => {
+                    return `<tr class="border-b hover:bg-gray-50">
+                        <td class="px-4 py-4 font-bold text-blue-600 hover:underline cursor-pointer" onclick="window.location.href='student-report.html?id=${item.student.id}'">${item.student.name}</td>
+                        <td class="px-4 py-4 text-gray-500">${item.exam?.title || 'غير محدد'}</td>
+                        <td class="px-4 py-4"><span class="bg-gray-100 text-gray-600 px-2 py-1 rounded font-bold text-sm">لم يمتحن</span></td>
+                        <td class="px-4 py-4 text-center"><a href="student-report.html?id=${item.student.id}" class="text-blue-600 text-xs font-bold hover:underline">عرض الملف</a></td>
+                    </tr>`;
+                }).join('');
             }
+        }
 
-            tbody.innerHTML = results.map(r => {
-                const pct = (r.score / r.exams.max_score) * 100;
-                const col = pct >= 50 ? 'text-green-600 bg-green-50' : 'text-red-600 bg-red-40';
-                const phone = r.students?.parent_phone?.replace(/\D/g, '') || '';
-                
-                const waText = encodeURIComponent(
-                    `عزيزي ولي الأمر،\n` +
-                    `نود إعلامكم بنتيجة الطالب: ${r.students?.name}\n` +
-                    `في امتحان: ${r.exams?.title}\n` +
-                    `الدرجة: ${r.score} من ${r.exams?.max_score}.\n` +
-                    `شاكرين تعاونكم.`
-                );
-                
-                const waBtn = phone ? `
-                    <a href="https://wa.me/${phone}?text=${waText}" target="_blank" class="bg-[#25D366] text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 hover:bg-[#1ebe57] transition-colors mx-auto w-fit">
-                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.885-9.885 9.885m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L0 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
-                        واتساب
-                    </a>` : `<span class="text-xs text-gray-400">لا يوجد رقم</span>`;
-
-                return `<tr class="border-b hover:bg-gray-50">
-                    <td class="px-4 py-4 font-bold text-blue-600 hover:underline cursor-pointer" onclick="window.location.href='student-report.html?id=${r.students?.id}'">${r.students?.name || 'محذوف'}</td>
-                    <td class="px-4 py-4 text-gray-500">${r.exams?.title || 'محذوف'}</td>
-                    <td class="px-4 py-4"><span class="${col} px-2 py-1 rounded font-bold text-sm">${r.score} / ${r.exams?.max_score}</span></td>
-                    <td class="px-4 py-4 text-center">${waBtn}</td>
-                </tr>`;
-            }).join('');
+        function filterView(view, btn) {
+            currentView = view;
+            document.querySelectorAll('.filter-btn').forEach(b => {
+                b.classList.remove('active', 'bg-blue-600', 'text-white');
+                b.classList.add('hover:bg-gray-100');
+            });
+            btn.classList.add('active', 'bg-blue-600', 'text-white');
+            btn.classList.remove('hover:bg-gray-100');
+            
+            renderTable();
         }
 
         function filterResults() {
-            const q = document.getElementById('studentSearch').value.toLowerCase();
-            if (!q) {
-                renderResultsTable(allResultsData);
-                return;
-            }
-            const filtered = allResultsData.filter(r => (r.students?.name || '').toLowerCase().includes(q));
-            renderResultsTable(filtered);
+            renderTable();
         }
                 function toggleNav() {
             const nav = document.getElementById('bottomNav');
