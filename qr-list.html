@@ -13,7 +13,6 @@
     <style> 
         body { font-family: 'Cairo', sans-serif; background-color: #f3f4f6; padding-bottom: 85px; overflow-x: hidden; } 
         
-        /* تنسيقات الطباعة */
         @media print {
             body * { visibility: hidden; }
             .print-area, .print-area * { visibility: visible; }
@@ -22,7 +21,6 @@
             .qr-card { page-break-inside: avoid; border: 1px dashed #999 !important; margin: 10px; }
         }
 
-        /* الكارت المخفي المخصص للتصوير */
         #screenshotCard {
             width: 350px;
             background: white;
@@ -86,13 +84,12 @@
         </div>
     </nav>
 
-        <script>
+    <script>
         const SUPABASE_URL = 'https://rhvqwqlceskxfmimycff.supabase.co'; 
         const SUPABASE_KEY = 'sb_publishable_NMH3fk1qPBypFpji_aryxA_WTfePxTL';
         const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
         
         let allStudents = [];
-        let preparedShareFiles = {}; // هنحفظ فيه صور الكروت الجاهزة
 
         supabaseClient.auth.getSession().then(({ data: { session } }) => {
             if (!session) window.location.href = 'login.html';
@@ -106,9 +103,6 @@
             
             allStudents = students || [];
             renderList(allStudents);
-            
-            // بعد ما الكروت تترسم، نبدأ نجهز صور كل الطلاب في الخلفية
-            preGenerateAllShareImages();
         }
 
         function renderList(students) {
@@ -152,7 +146,6 @@
             }
             container.innerHTML = html;
 
-            // توليد أكواد QR المعروضة
             students.forEach(s => {
                 new QRCode(document.getElementById(`qr-${s.id}`), {
                     text: s.qr_code, width: 80, height: 80, colorDark : "#000000", colorLight : "#ffffff", correctLevel : QRCode.CorrectLevel.H
@@ -160,91 +153,59 @@
             });
         }
 
-        // دالة تجهيز صورة الكارت لطالب واحد (بتشتغل في الخلفية)
-        async function preGenerateShareImage(student) {
+        function filterAndRender() {
+            const q = document.getElementById('searchInput').value.toLowerCase();
+            const filtered = allStudents.filter(s => s.name.toLowerCase().includes(q) || s.qr_code.toLowerCase().includes(q));
+            renderList(filtered);
+        }
+
+        // دالة إرسال الواتساب (بتفتح المحادثة وبتنسخ الصورة)
+        async function sendWhatsApp(qrCode, name, phone) {
+            const cleanPhone = phone.replace(/\D/g, '');
+            if (!cleanPhone) return alert('لا يوجد رقم واتساب مسجل لهذا الطالب');
+
             // تجهيز الكارت المخفي
-            document.getElementById('screenshotName').innerText = student.name;
-            document.getElementById('screenshotCode').innerText = student.qr_code;
+            document.getElementById('screenshotName').innerText = name;
+            document.getElementById('screenshotCode').innerText = qrCode;
             document.getElementById('screenshotQR').innerHTML = "";
             
             new QRCode(document.getElementById("screenshotQR"), {
-                text: student.qr_code, width: 180, height: 180, colorDark : "#000000", colorLight : "#ffffff", correctLevel : QRCode.CorrectLevel.H
+                text: qrCode, width: 180, height: 180, colorDark : "#000000", colorLight : "#ffffff", correctLevel : QRCode.CorrectLevel.H
             });
 
-            await new Promise(r => setTimeout(r, 100)); // استنى الـ QR يترسم
+            // استنى ثانية عشان الـ QR يترسم
+            await new Promise(r => setTimeout(r, 200));
 
             try {
+                // تحويل الكارت لصورة
                 const canvas = await html2canvas(document.getElementById('screenshotCard'), {
                     scale: 2,
                     backgroundColor: '#ffffff',
                     useCORS: true
                 });
-                const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-                const file = new File([blob], `${student.qr_code}.png`, { type: 'image/png' });
-                
-                // نخزن الملف في الذاكرة
-                preparedShareFiles[student.qr_code] = file;
-            } catch (err) {
-                console.error('خطأ في تجهيز صورة ' + student.name, err);
-            }
-        }
 
-        // تجهيز كل الصور في الخلفية بعد تحميل الصفحة
-        async function preGenerateAllShareImages() {
-            for (const student of allStudents) {
-                if (student.parent_phone) {
-                    await preGenerateShareImage(student);
-                }
-            }
-        }
+                // نسخ الصورة للحافظة (لو المتصفح بيدعم)
+                canvas.toBlob(async (blob) => {
+                    try {
+                        const item = new ClipboardItem({ "image/png": blob });
+                        await navigator.clipboard.write([item]);
+                        alert('تم نسخ صورة الكارت! سيتم فتح الواتساب، قم بعمل لصق (Paste) للصورة وإرسالها.');
+                    } catch (err) {
+                        alert('تم تجهيز الصورة، لكن المتصفح منع النسخ التلقائي. ممكن تعمل Screenshot للكارت وتبعته.');
+                    }
 
-        function filterAndRender() {
-            const q = document.getElementById('searchInput').value.toLowerCase();
-            const filtered = allStudents.filter(s => s.name.toLowerCase().includes(q) || s.qr_code.toLowerCase().includes(q));
-            renderList(filtered);
-            // لو الصور القديمة لسه موجودة، هنستخدمها.. لو مش موجودة، مش مشكلة، ممكن نجهزها لاحقاً
-        }
-
-        // دالة إرسال الواتساب (بتستخدم الصورة الجاهزة فوراً)
-        async function sendWhatsApp(qrCode, name, phone) {
-            const cleanPhone = phone.replace(/\D/g, '');
-            if (!cleanPhone) return alert('لا يوجد رقم واتساب مسجل لهذا الطالب');
-
-            // 1. نجيب الصورة الجاهزة من الذاكرة
-            const file = preparedShareFiles[qrCode];
-
-            if (!file) {
-                return alert('الصورة لسه بتتجهز، حاول تاني بعد ثانية.');
-            }
-
-            const waText = encodeURIComponent(`عزيزي ولي الأمر،\nكارت حضور الطالب: ${name}\nالكود: ${qrCode}`);
-
-            try {
-                // 2. المشاركة فوراً (من غير أي await قبلها)
-                if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                    await navigator.share({
-                        files: [file],
-                        title: 'كارت حضور الطالب',
-                        text: waText
-                    });
-                } else {
-                    // لو الكمبيوتر أو المتصفح لا يدعم، هنحمل الصورة ونفتح الواتساب
-                    const link = document.createElement('a');
-                    link.href = URL.createObjectURL(file);
-                    link.download = `${qrCode}.png`;
-                    link.click();
-
-                    setTimeout(() => {
-                        window.open(`https://wa.me/${cleanPhone}?text=${waText}`, '_blank');
-                        alert('تم تحميل الصورة. سيتم فتح الواتساب، يرجى إرفاق الصورة التي تم تحميلها وإرسالها.');
-                    }, 1000);
-                }
-            } catch (err) {
-                // لو المستخدم قفل نافذة المشاركة، ده مش خطأ
-                if (err.name !== 'AbortError') {
-                    console.error(err);
-                    alert('حدث خطأ أثناء المشاركة: ' + err.message);
-                }
+                    // فتح الواتساب على رقم ولي الأمر
+                    const waText = encodeURIComponent(
+                        `عزيزي ولي الأمر،\n` +
+                        `تم تسجيل الطالب: ${name} بنجاح.\n` +
+                        `هذا هو كود الحضور الخاص به: ${qrCode}\n` +
+                        `يرجى الاحتفاظ بهذا الكود وإظهاره عند الدخول.`
+                    );
+                    window.open(`https://wa.me/${cleanPhone}?text=${waText}`, '_blank');
+                }, 'image/png');
+            } catch (error) {
+                console.error('خطأ في إنشاء الصورة:', error);
+                alert('حدث خطأ أثناء تجهيز الصورة.');
             }
         }
     </script>
