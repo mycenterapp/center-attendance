@@ -216,21 +216,47 @@
             renderExamStudents(allExamStudents);
         }
 
-        function renderExamStudents(students) {
+                function renderExamStudents(students) {
             const container = document.getElementById('studentsScores');
             if (students.length === 0) {
                 container.innerHTML = `<p class="text-center text-gray-500 py-4">لا يوجد طلاب مطابقين للبحث</p>`;
                 return;
             }
-            container.innerHTML = students.map(s => `
-                <div class="flex items-center gap-2 bg-gray-50 p-2 rounded-lg border border-gray-100">
+
+            // حساب عدد الطلاب اللي تم إدخال درجاتهم
+            const enteredCount = students.filter(s => s.currentScore !== '' && s.currentScore !== null).length;
+            const totalCount = students.length;
+            const progressPercent = totalCount > 0 ? (enteredCount / totalCount) * 100 : 0;
+
+            // شريط التقدم
+            let html = `
+                <div class="mb-4 bg-gray-100 rounded-full h-4 overflow-hidden relative">
+                    <div class="bg-green-500 h-4 transition-all duration-300" style="width: ${progressPercent}%"></div>
+                    <span class="absolute inset-0 flex items-center justify-center text-[10px] font-bold text-gray-700">${enteredCount} من ${totalCount} طالب</span>
+                </div>
+            `;
+
+            // عرض الطلاب
+            html += students.map(s => `
+                <div class="flex items-center gap-3 bg-white p-3 rounded-xl border border-gray-200 shadow-sm mb-2 transition-all hover:border-blue-300">
                     <div class="flex-1">
-                        <span class="font-bold text-sm text-gray-800 block">${s.name}</span>
+                        <span class="font-bold text-base text-gray-800 block leading-tight">${s.name}</span>
                         <span class="text-xs text-gray-500">${s.groups?.name || ''}</span>
                     </div>
-                    <input type="number" id="score_${s.id}" value="${s.currentScore}" placeholder="الدرجة" max="${currentExamMaxScore}" class="w-24 bg-white border border-gray-200 rounded-lg p-2 text-sm text-center font-bold focus:ring-2 focus:ring-blue-500">
+                    
+                    <div class="flex items-center gap-2">
+                        <input type="number" id="score_${s.id}" value="${s.currentScore}" placeholder="0" max="${currentExamMaxScore}" 
+                            class="w-20 bg-gray-50 border-2 border-gray-300 rounded-xl p-2 text-center font-bold text-lg focus:ring-4 focus:ring-blue-500 focus:border-blue-500 transition-all"
+                            oninput="updateSingleScore(${s.id}, this.value)">
+                        
+                        <button onclick="saveSingleScore(${s.id})" id="saveBtn_${s.id}" class="bg-green-50 text-green-600 p-2 rounded-lg hover:bg-green-100 transition-colors ${s.currentScore !== '' ? 'opacity-50' : ''}" title="حفظ الدرجة">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                        </button>
+                    </div>
                 </div>
             `).join('');
+
+            container.innerHTML = html;
         }
 
         function filterStudentsInExam() {
@@ -268,6 +294,54 @@
             if (error) return alert('خطأ: ' + error.message);
             alert('تم مسح الامتحان');
             window.location.reload();
+        }
+                // تحديث الدرجة في الذاكرة (بدون حفظ فوري)
+        function updateSingleScore(studentId, value) {
+            const student = allExamStudents.find(s => s.id === studentId);
+            if (student) {
+                student.currentScore = value;
+                // تغيير لون الزرار عشان يبان إنه فيه تغيير
+                const btn = document.getElementById(`saveBtn_${studentId}`);
+                if (btn) {
+                    btn.classList.remove('opacity-50');
+                    btn.classList.add('bg-green-600', 'text-white');
+                }
+            }
+        }
+
+        // حفظ درجة طالب واحد
+        async function saveSingleScore(studentId) {
+            const { data: { session } } = await supabaseClient.auth.getSession();
+            const input = document.getElementById(`score_${studentId}`);
+            const val = parseFloat(input.value);
+            
+            if (isNaN(val)) return alert('أدخل درجة صحيحة');
+
+            const btn = document.getElementById(`saveBtn_${studentId}`);
+            btn.innerHTML = '<svg class="w-6 h-6 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>';
+            btn.disabled = true;
+
+            const { error } = await supabaseClient.from('exam_results').upsert({
+                exam_id: currentExamId,
+                student_id: studentId,
+                score: val,
+                user_id: session.user.id
+            }, { onConflict: 'exam_id, student_id' });
+
+            if (error) {
+                alert('خطأ: ' + error.message);
+                btn.innerHTML = '<svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>';
+                btn.disabled = false;
+            } else {
+                btn.innerHTML = '<svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>';
+                btn.classList.remove('bg-green-600', 'text-white');
+                btn.classList.add('bg-green-50', 'opacity-50');
+                
+                // تحديث شريط التقدم
+                const student = allExamStudents.find(s => s.id === studentId);
+                if (student) student.currentScore = val;
+                renderExamStudents(allExamStudents);
+            }
         }
                 function toggleNav() {
             const nav = document.getElementById('bottomNav');
