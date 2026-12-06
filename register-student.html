@@ -130,7 +130,11 @@
         async function saveStudent() {
             const { data: { session } } = await supabaseClient.auth.getSession();
             const name = document.getElementById('stuName').value;
-            const phone = document.getElementById('stuPhone').value;
+            let phone = document.getElementById('stuPhone').value.trim();
+// لو الرقم بيبدأ بـ 0، نحوله للصيغة الدولية (مصر 20)
+if (phone.startsWith('0')) {
+    phone = '20' + phone.substring(1);
+}
             const groupId = document.getElementById('stuGroup').value;
             const btn = document.getElementById('saveBtn');
 
